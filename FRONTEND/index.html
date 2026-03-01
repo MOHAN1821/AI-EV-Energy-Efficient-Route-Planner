@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EV Route Planner - AI Energy Optimization</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #10b981;
+            --primary-dark: #059669;
+            --accent: #3b82f6;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --bg-dark: #0f172a;
+            --bg-card: rgba(30, 41, 59, 0.7);
+            --text: #f1f5f9;
+            --text-muted: #94a3b8;
+            --border: rgba(148, 163, 184, 0.1);
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+            min-height: 100vh;
+            color: var(--text);
+            overflow-x: hidden;
+        }
+
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(16, 185, 129, 0.1) 100%);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
+        }
+
+        .logo h1 {
+            font-size: 20px;
+            font-weight: 600;
+            background: linear-gradient(135deg, var(--primary) 0%, #34d399 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Map Type Selector */
+        .map-type-selector {
+            position: absolute;
+            top: 80px;
+            right: 20px;
+            z-index: 1000;
+            background: var(--bg-card);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            padding: 8px;
+            display: flex;
+            gap: 4px;
+            border: 1px solid var(--border);
+        }
+
+        .map-type-btn {
+            padding: 8px 14px;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.2s;
+        }
+
+        .map-type-btn:hover { background: rgba(255,255,255,0.05); }
+        .map-type-btn.active { background: var(--primary); color: white; }
+
+        /* GPS Status */
+        .gps-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--bg-card);
+            backdrop-filter: blur(10px);
+            padding: 10px 18px;
+            border-radius: 25px;
+            border: 1px solid var(--border);
+        }
+
+        .gps-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--danger);
+            box-shadow: 0 0 10px var(--danger);
+            transition: all 0.3s;
+        }
+
+        .gps-dot.active {
+            background: var(--primary);
+            box-shadow: 0 0 15px var(--primary);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+        .gps-label { font-size: 13px; font-weight: 500; }
+
+        /* Main Layout */
+        .container {
+            display: flex;
+            height: calc(100vh - 73px);
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 400px;
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border-right: 1px solid var(--border);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            overflow-y: auto;
+        }
+
+        .card {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 16px;
+            padding: 16px;
+            border: 1px solid var(--border);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 14px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .card-header::before {
+            content: '';
+            width: 4px;
+            height: 16px;
+            background: var(--primary);
+            border-radius: 2px;
+        }
+
+        /* Input Fields */
+        .input-group { margin-bottom: 14px; }
+        
+        .input-group label {
+            display: block;
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+
+        .input-wrapper {
+            position: relative;
+        }
+
+        .input-wrapper input {
+            width: 100%;
+            padding: 14px 14px 14px 44px;
+            background: rgba(15, 23, 42, 0.8);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            color: var(--text);
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+
+        .input-wrapper input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 16px;
+            opacity: 0.6;
+        }
+
+        /* Autocomplete */
+        .autocomplete-list {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: rgba(15, 23, 42, 0.98);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            margin-top: 4px;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 100;
+            display: none;
+        }
+
+        .autocomplete-list.show { display: block; }
+
+        .autocomplete-item {
+            padding: 12px 14px;
+            cursor: pointer;
+            font-size: 13px;
+            border-bottom: 1px solid var(--border);
+            transition: background 0.2s;
+        }
+
+        .autocomplete-item:hover { background: rgba(16, 185, 129, 0.1); }
+        .autocomplete-item:last-child { border: none; }
+
+        /* Route Type Tabs */
+        .route-tabs {
+            display: flex;
+            gap: 8px;
+            background: rgba(15, 23, 42, 0.6);
+            padding: 6px;
+            border-radius: 12px;
+            margin-bottom: 16px;
+        }
+
+        .route-tab {
+            flex: 1;
+            padding: 12px 8px;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.3s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .route-tab:hover { background: rgba(255,255,255,0.05); }
+
+        .route-tab.active { background: var(--primary); color: white; }
+        .route-tab.active.energy { background: var(--primary); }
+        .route-tab.active.fastest { background: var(--warning); color: black; }
+        .route-tab.active.shortest { background: var(--danger); }
+
+        .route-tab span:first-child { font-size: 16px; }
+
+        /* Vehicle Parameters */
+        .vehicle-params {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .param-item {
+            background: rgba(15, 23, 42, 0.8);
+            padding: 14px;
+            border-radius: 12px;
+        }
+
+        .param-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .param-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .param-value {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--primary);
+            min-width: 80px;
+            text-align: right;
+        }
+
+        .param-slider-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .param-slider {
+            flex: 1;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .param-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.4);
+            transition: transform 0.2s ease;
+        }
+
+        .param-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .param-slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 8px rgba(16, 185, 129, 0.4);
+        }
+
+        .param-input {
+            width: 70px;
+            padding: 8px 10px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .param-input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        .param-unit {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        /* Buttons */
+        .btn {
+            padding: 16px 20px;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+        }
+
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        .btn-secondary {
+            background: rgba(59, 130, 246, 0.2);
+            color: var(--accent);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+        }
+
+        .btn-secondary:hover { background: rgba(59, 130, 246, 0.3); }
+
+        .btn-google {
+            background: linear-gradient(135deg, #4285f4 0%, #3367d6 100%);
+            margin-top: 10px;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .stat-box {
+            background: rgba(15, 23, 42, 0.8);
+            padding: 14px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .stat-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+        .stat-value { font-size: 18px; font-weight: 700; }
+        .stat-value.primary { color: var(--primary); }
+        .stat-value.warning { color: var(--warning); }
+        .stat-value.danger { color: var(--danger); }
+
+        /* Battery Progress */
+        .battery-container {
+            margin-top: 12px;
+        }
+
+        .battery-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .battery-label { font-size: 12px; color: var(--text-muted); }
+
+        .battery-percent { font-size: 14px; font-weight: 600; }
+
+        .battery-bar {
+            height: 12px;
+            background: rgba(15, 23, 42, 0.8);
+            border-radius: 6px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .battery-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--danger) 0%, var(--warning) 50%, var(--primary) 100%);
+            border-radius: 6px;
+            transition: width 0.5s ease;
+            position: relative;
+        }
+
+        .battery-fill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.2) 50%, transparent 100%);
+            animation: shimmer 2s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        /* Charging Station Alert */
+        .charging-alert {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(245, 158, 11, 0.1) 100%);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 12px;
+            padding: 14px;
+            display: none;
+        }
+
+        .charging-alert.show {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .charging-icon { font-size: 24px; }
+
+        .charging-info h4 { font-size: 13px; color: var(--warning); margin-bottom: 2px; }
+        .charging-info p { font-size: 12px; color: var(--text-muted); }
+
+        /* Error Message */
+        .error-msg {
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-radius: 12px;
+            padding: 12px;
+            color: #fca5a5;
+            font-size: 13px;
+            display: none;
+        }
+
+        .error-msg.show { display: block; }
+
+        /* Map */
+        #map {
+            flex: 1;
+            background: var(--bg-dark);
+        }
+
+        /* Floating GPS Button */
+        .gps-fab {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent) 0%, #2563eb 100%);
+            border: none;
+            color: white;
+            font-size: 22px;
+            cursor: pointer;
+            box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4);
+            z-index: 1000;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .gps-fab:hover { transform: scale(1.1); }
+        .gps-fab:active { transform: scale(0.95); }
+
+        /* Loading Overlay */
+        .loading {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s;
+        }
+
+        .loading.show { opacity: 1; visibility: visible; }
+
+        .loading-content { text-align: center; }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(16, 185, 129, 0.2);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Mobile Responsive */
+        @media (max-width: 900px) {
+            .sidebar { position: fixed; bottom: 0; left: 0; right: 0; top: auto; height: auto; max-height: 50vh; border-radius: 20px 20px 0 0; z-index: 999; }
+            .container { flex-direction: column; }
+            #map { height: 50vh; }
+            .vehicle-params { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="logo">
+            <div class="logo-icon">⚡</div>
+            <h1>EV Route Planner</h1>
+        </div>
+        <div class="gps-status">
+            <div class="gps-dot" id="gpsDot"></div>
+            <span class="gps-label" id="gpsLabel">GPS Inactive</span>
+        </div>
+    </header>
+
+    <div class="map-type-selector">
+        <button class="map-type-btn active" onclick="setMapType('default')">🗺️ Default</button>
+        <button class="map-type-btn" onclick="setMapType('satellite')">🛰️ Satellite</button>
+        <button class="map-type-btn" onclick="setMapType('terrain')">⛰️ Terrain</button>
+    </div>
+
+    <div class="container">
+        <aside class="sidebar">
+            <div class="card">
+                <div class="card-header">AI Route Optimization</div>
+                
+                <div class="route-tabs">
+                    <button class="route-tab active shortest" onclick="setRoute('shortest')">
+                        <span>🔴</span>
+                        <span>Shortest</span>
+                    </button>
+                    <button class="route-tab" onclick="setRoute('energy')">
+                        <span>🟢</span>
+                        <span>Energy</span>
+                    </button>
+                    <button class="route-tab" onclick="setRoute('fastest')">
+                        <span>🟡</span>
+                        <span>Fastest</span>
+                    </button>
+                </div>
+                
+                <div class="input-group">
+                    <label>Start Location</label>
+                    <div class="input-wrapper">
+                        <span class="input-icon">📍</span>
+                        <input type="text" id="startInput" placeholder="Enter start location" autocomplete="off">
+                        <div class="autocomplete-list" id="startAutocomplete"></div>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label>Destination</label>
+                    <div class="input-wrapper">
+                        <span class="input-icon">🎯</span>
+                        <input type="text" id="destInput" placeholder="Enter destination" autocomplete="off">
+                        <div class="autocomplete-list" id="destAutocomplete"></div>
+                    </div>
+                </div>
+
+                <button class="btn btn-secondary" onclick="startGPS()" style="width: 100%; margin-bottom: 12px;">
+                    📍 Use My Live Location
+                </button>
+            </div>
+
+            <div class="card">
+                <div class="card-header">🚗 Vehicle Parameters</div>
+                
+                <div class="vehicle-params">
+                    <!-- Battery Capacity -->
+                    <div class="param-item">
+                        <div class="param-header">
+                            <span class="param-label">Battery Capacity</span>
+                            <span class="param-value"><span id="batteryCapDisplay">60</span> kWh</span>
+                        </div>
+                        <div class="param-slider-container">
+                            <input type="range" class="param-slider" id="batteryCapacity" 
+                                min="10" max="150" step="1" value="60"
+                                oninput="syncParam('batteryCapacity', 'batteryCapDisplay', 'kWh')">
+                            <input type="number" class="param-input" id="batteryCapInput"
+                                min="10" max="150" step="1" value="60"
+                                oninput="syncFromInput('batteryCapacity', 'batteryCapDisplay', 'kWh', 10, 150)">
+                        </div>
+                    </div>
+
+                    <!-- Current Charge -->
+                    <div class="param-item">
+                        <div class="param-header">
+                            <span class="param-label">Current Charge</span>
+                            <span class="param-value"><span id="currentChargeDisplay">45</span> kWh</span>
+                        </div>
+                        <div class="param-slider-container">
+                            <input type="range" class="param-slider" id="currentCharge" 
+                                min="0" max="150" step="1" value="45"
+                                oninput="syncParam('currentCharge', 'currentChargeDisplay', 'kWh')">
+                            <input type="number" class="param-input" id="currentChargeInput"
+                                min="0" max="150" step="1" value="45"
+                                oninput="syncFromInput('currentCharge', 'currentChargeDisplay', 'kWh', 0, 150)">
+                        </div>
+                    </div>
+
+                    <!-- Vehicle Mass -->
+                    <div class="param-item">
+                        <div class="param-header">
+                            <span class="param-label">Vehicle Mass</span>
+                            <span class="param-value"><span id="vehicleMassDisplay">1800</span> kg</span>
+                        </div>
+                        <div class="param-slider-container">
+                            <input type="range" class="param-slider" id="vehicleMass" 
+                                min="500" max="3000" step="10" value="1800"
+                                oninput="syncParam('vehicleMass', 'vehicleMassDisplay', 'kg')">
+                            <input type="number" class="param-input" id="vehicleMassInput"
+                                min="500" max="3000" step="10" value="1800"
+                                oninput="syncFromInput('vehicleMass', 'vehicleMassDisplay', 'kg', 500, 3000)">
+                        </div>
+                    </div>
+
+                    <!-- Drag Coefficient -->
+                    <div class="param-item">
+                        <div class="param-header">
+                            <span class="param-label">Drag Coefficient</span>
+                            <span class="param-value"><span id="dragCoeffDisplay">0.28</span> Cd</span>
+                        </div>
+                        <div class="param-slider-container">
+                            <input type="range" class="param-slider" id="dragCoeff" 
+                                min="0.1" max="0.6" step="0.01" value="0.28"
+                                oninput="syncParam('dragCoeff', 'dragCoeffDisplay', 'Cd')">
+                            <input type="number" class="param-input" id="dragCoeffInput"
+                                min="0.1" max="0.6" step="0.01" value="0.28"
+                                oninput="syncFromInput('dragCoeff', 'dragCoeffDisplay', 'Cd', 0.1, 0.6)">
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn btn-primary" id="calcBtn" onclick="calculateRoute()" style="width: 100%; margin-top: 16px;">
+                    🟢 FIND OPTIMAL ROUTE
+                </button>
+
+                <div class="error-msg" id="errorMsg"></div>
+            </div>
+
+            <div class="card" id="resultsCard" style="display: none;">
+                <div class="card-header">Journey Details</div>
+                
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-label">Distance</div>
+                        <div class="stat-value" id="distValue">--</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">Time</div>
+                        <div class="stat-value" id="timeValue">--</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">Energy</div>
+                        <div class="stat-value primary" id="energyValue">--</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">Avg Speed</div>
+                        <div class="stat-value" id="speedValue">--</div>
+                    </div>
+                </div>
+
+                <div class="battery-container">
+                    <div class="battery-header">
+                        <span class="battery-label">Battery at Destination</span>
+                        <span class="battery-percent" id="batteryPercent">--%</span>
+                    </div>
+                    <div class="battery-bar">
+                        <div class="battery-fill" id="batteryFill" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <button class="btn btn-google" id="googleBtn" onclick="openInGoogleMaps()" style="display: none; width: 100%; margin-top: 14px;">
+                    🗺️ Open in Google Maps
+                </button>
+            </div>
+
+            <div class="charging-alert" id="chargingAlert">
+                <div class="charging-icon">⚠️</div>
+                <div class="charging-info">
+                    <h4>Low Battery!</h4>
+                    <p id="chargingText">Nearest station: -- km away</p>
+                </div>
+            </div>
+        </aside>
+
+        <div id="map"></div>
+    </div>
+
+    <button class="gps-fab" onclick="startGPS()" title="Get My Location">📍</button>
+
+    <div class="loading" id="loading">
+        <div class="loading-content">
+            <div class="spinner"></div>
+            <div id="loadingText">Calculating optimal route...</div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== CONFIG ====================
+        const CONFIG = {
+            apiUrl: 'http://localhost:5001'
+        };
+
+        // ==================== STATE ====================
+        let map, userMarker, routeLine, startMarker, destMarker, chargingMarkers = [];
+        let routeType = 'shortest';
+        let currentRoute = null;
+        let gpsWatchId = null;
+        let autocompleteTimeout = null;
+        let currentMapType = 'default';
+
+        // Indian cities for autocomplete
+        const indianCities = [
+            { name: 'Visakhapatnam, AP', lat: 17.6868, lng: 83.2185 },
+            { name: 'Vijayawada, AP', lat: 16.5062, lng: 80.6480 },
+            { name: 'Hyderabad, Telangana', lat: 17.3850, lng: 78.4867 },
+            { name: 'Mumbai, Maharashtra', lat: 19.0760, lng: 72.8777 },
+            { name: 'Delhi', lat: 28.6139, lng: 77.2090 },
+            { name: 'Bangalore, Karnataka', lat: 12.9716, lng: 77.5946 },
+            { name: 'Chennai, TN', lat: 13.0827, lng: 80.2707 },
+            { name: 'Kolkata, WB', lat: 22.5726, lng: 88.3639 },
+            { name: 'Pune, Maharashtra', lat: 18.5204, lng: 73.8567 },
+            { name: 'Guntur, AP', lat: 16.3067, lng: 80.4365 },
+            { name: 'Tirupati, AP', lat: 13.6288, lng: 79.4192 },
+            { name: 'Rajahmundry, AP', lat: 16.9888, lng: 81.7840 },
+            { name: 'Nellore, AP', lat: 14.4426, lng: 79.9865 },
+            { name: 'Kurnool, AP', lat: 15.8281, lng: 78.0373 },
+            { name: 'Kakinada, AP', lat: 16.9891, lng: 82.2475 },
+            { name: 'Anantapur, AP', lat: 14.6819, lng: 77.5946 },
+            { name: 'Kadapa, AP', lat: 14.4688, lng: 78.8242 },
+            { name: 'Chittoor, AP', lat: 13.2162, lng: 79.1008 },
+            { name: 'Eluru, AP', lat: 16.7104, lng: 81.0952 },
+            { name: 'Srikakulam, AP', lat: 18.2949, lng: 83.8918 }
+        ];
+
+        // ==================== MAP LAYERS ====================
+        const mapLayers = {
+            default: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap',
+                maxZoom: 19
+            }),
+            satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '© Esri',
+                maxZoom: 19
+            }),
+            terrain: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenTopoMap',
+                maxZoom: 17
+            })
+        };
+
+        // ==================== PARAMETER SYNC FUNCTIONS ====================
+        // Sync from slider to display and input
+        function syncParam(sliderId, displayId, unit) {
+            const slider = document.getElementById(sliderId);
+            const display = document.getElementById(displayId);
+            const input = document.getElementById(sliderId + 'Input');
+            
+            if (!slider || !display) return;
+            
+            const value = parseFloat(slider.value);
+            display.textContent = unit === 'Cd' ? value.toFixed(2) : value;
+            if (input) input.value = value;
+        }
+
+        // Sync from input to slider and display
+        function syncFromInput(sliderId, displayId, unit, min, max) {
+            const slider = document.getElementById(sliderId);
+            const display = document.getElementById(displayId);
+            const input = document.getElementById(sliderId + 'Input');
+            
+            if (!slider || !input) return;
+            
+            let value = parseFloat(input.value);
+            
+            // Validate and clamp value
+            if (isNaN(value)) value = min;
+            if (value < min) value = min;
+            if (value > max) value = max;
+            
+            // Update all three
+            slider.value = value;
+            display.textContent = unit === 'Cd' ? value.toFixed(2) : value;
+            input.value = value;
+        }
+
+        // ==================== INITIALIZATION ====================
+        function init() {
+            map = L.map('map', { zoomAnimation: true }).setView([17.6868, 83.2185], 12);
+            mapLayers.default.addTo(map);
+
+            // Autocomplete handlers
+            setupAutocomplete('startInput', 'startAutocomplete');
+            setupAutocomplete('destInput', 'destAutocomplete');
+
+            console.log('[EV Planner] Initialized with AI Energy Model');
+        }
+
+        // ==================== MAP TYPE SWITCHER ====================
+        function setMapType(type) {
+            if (!map) return;
+            
+            // Remove current layer
+            map.removeLayer(mapLayers[currentMapType]);
+            
+            // Set new layer
+            currentMapType = type;
+            mapLayers[type].addTo(map);
+            
+            // Update button states
+            document.querySelectorAll('.map-type-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelector(`.map-type-btn[onclick*="${type}"]`).classList.add('active');
+        }
+
+        // ==================== AUTOCOMPLETE ====================
+        function setupAutocomplete(inputId, listId) {
+            const input = document.getElementById(inputId);
+            const list = document.getElementById(listId);
+
+            input.addEventListener('input', function() {
+                clearTimeout(autocompleteTimeout);
+                const value = this.value.toLowerCase();
+                
+                if (value.length < 2) {
+                    list.classList.remove('show');
+                    return;
+                }
+
+                autocompleteTimeout = setTimeout(() => {
+                    const matches = indianCities.filter(c => c.name.toLowerCase().includes(value));
+                    
+                    if (matches.length > 0) {
+                        list.innerHTML = matches.map(c => 
+                            `<div class="autocomplete-item" onclick="selectAutocomplete('${inputId}', '${listId}', ${c.lat}, ${c.lng}, '${c.name}')">
+                                ${c.name}
+                            </div>`
+                        ).join('');
+                        list.classList.add('show');
+                    } else {
+                        list.classList.remove('show');
+                    }
+                }, 300);
+            });
+
+            input.addEventListener('blur', () => {
+                setTimeout(() => list.classList.remove('show'), 200);
+            });
+        }
+
+        function selectAutocomplete(inputId, listId, lat, lng, name) {
+            document.getElementById(inputId).value = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+            document.getElementById(listId).classList.remove('show');
+        }
+
+        // ==================== GPS FUNCTIONS ====================
+        function startGPS() {
+            if (!navigator.geolocation) {
+                showError('Geolocation not supported');
+                return;
+            }
+
+            updateGPSStatus('loading');
+            showLoading('Getting location...');
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const { latitude, longitude } = pos.coords;
+                    updateGPSStatus('active');
+                    hideLoading();
+
+                    // Update marker
+                    const icon = L.divIcon({
+                        html: '<div style="width:24px;height:24px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);border:3px solid white;border-radius:50%;box-shadow:0 2px 10px rgba(0,0,0,0.3)"></div>',
+                        iconSize: [24, 24], iconAnchor: [12, 12]
+                    });
+
+                    if (userMarker) userMarker.setLatLng([latitude, longitude]);
+                    else userMarker = L.marker([latitude, longitude], { icon }).addTo(map);
+
+                    map.setView([latitude, longitude], 14);
+                    document.getElementById('startInput').value = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+                },
+                (err) => {
+                    updateGPSStatus('inactive');
+                    hideLoading();
+                    let msg = 'Location error';
+                    if (err.code === 1) msg = 'Location access denied';
+                    else if (err.code === 2) msg = 'Location unavailable';
+                    else if (err.code === 3) msg = 'Location timeout';
+                    showError(msg);
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        function updateGPSStatus(status) {
+            const dot = document.getElementById('gpsDot');
+            const label = document.getElementById('gpsLabel');
+            
+            if (status === 'active') {
+                dot.classList.add('active');
+                label.textContent = 'GPS Active';
+            } else if (status === 'loading') {
+                label.textContent = 'Getting location...';
+            } else {
+                dot.classList.remove('active');
+                label.textContent = 'GPS Inactive';
+            }
+        }
+
+        // ==================== ROUTE FUNCTIONS ====================
+        function setRoute(type) {
+            routeType = type;
+            document.querySelectorAll('.route-tab').forEach(t => t.classList.remove('active', 'shortest', 'energy', 'fastest'));
+            document.querySelector(`.route-tab.${type}`).classList.add('active', type);
+        }
+
+        function parseCoords(str) {
+            if (!str) return null;
+            const match = str.trim().match(/^(-?\d+\.?\d*)\s*[,\s]\s*(-?\d+\.?\d*)$/);
+            return match ? [parseFloat(match[1]), parseFloat(match[2])] : null;
+        }
+
+        async function calculateRoute() {
+            const start = parseCoords(document.getElementById('startInput').value);
+            const dest = parseCoords(document.getElementById('destInput').value);
+
+            if (!start || !dest) {
+                showError('Please enter valid coordinates');
+                return;
+            }
+
+            // Get vehicle parameters
+            const batteryCapacity = parseFloat(document.getElementById('batteryCapacity').value) || 60;
+            const currentCharge = parseFloat(document.getElementById('currentCharge').value) || 45;
+            const vehicleMass = parseFloat(document.getElementById('vehicleMass').value) || 1800;
+            const dragCoeff = parseFloat(document.getElementById('dragCoeff').value) || 0.28;
+            
+            const batteryPercent = (currentCharge / batteryCapacity) * 100;
+
+            showLoading('Calculating optimal route with AI...');
+            document.getElementById('calcBtn').disabled = true;
+
+            try {
+                console.log('[API Call] Sending request with vehicle params:', { batteryCapacity, currentCharge, vehicleMass, dragCoeff });
+                
+                const res = await fetch(`${CONFIG.apiUrl}/calculate_route`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        origin: { lat: start[0], lng: start[1] },
+                        destination: { lat: dest[0], lng: dest[1] },
+                        vehicle: { 
+                            battery_capacity_kwh: batteryCapacity, 
+                            current_battery_percent: batteryPercent,
+                            vehicle_mass_kg: vehicleMass,
+                            drag_coefficient: dragCoeff
+                        }
+                    })
+                });
+
+                console.log('[API Response] Status:', res.status);
+                const data = await res.json();
+                console.log('[API Response] Data:', data);
+
+                if (data.status === 'error') {
+                    showError(data.error || 'Route calculation failed');
+                    return;
+                }
+
+                let route;
+                if (routeType === 'energy') route = data.routes.energy_efficient;
+                else if (routeType === 'fastest') route = data.routes.fastest;
+                else route = data.routes.shortest;
+
+                if (!route || !route.route || route.route.length === 0) {
+                    showError('No route found between these locations');
+                    return;
+                }
+
+                currentRoute = { start, dest, route: route };
+                displayRoute(route, data.charging_stations || [], currentCharge);
+
+            } catch (e) {
+                showError('Error: ' + e.message);
+                console.error('[Route Error]', e);
+            }
+
+            hideLoading();
+            document.getElementById('calcBtn').disabled = false;
+        }
+
+        function displayRoute(route, chargingStations, currentCharge) {
+            // Clear previous
+            if (routeLine) map.removeLayer(routeLine);
+            if (startMarker) map.removeLayer(startMarker);
+            if (destMarker) map.removeLayer(destMarker);
+            chargingMarkers.forEach(m => map.removeLayer(m));
+            chargingMarkers = [];
+
+            // Draw route with animation
+            const colors = { shortest: '#ef4444', energy: '#10b981', fastest: '#f59e0b' };
+            const coords = route.route.map(c => [c[0], c[1]]);
+
+            routeLine = L.polyline(coords, {
+                color: colors[routeType],
+                weight: 5,
+                opacity: 0,
+                lineCap: 'round'
+            }).addTo(map);
+
+            // Animate opacity
+            setTimeout(() => routeLine.setStyle({ opacity: 0.8 }), 100);
+
+            // Markers
+            const startIcon = L.divIcon({
+                html: '<div style="width:32px;height:32px;background:#10b981;border:3px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;color:white">S</div>',
+                iconSize: [32, 32], iconAnchor: [16, 16]
+            });
+            
+            startMarker = L.marker([coords[0][0], coords[0][1]], { icon: startIcon }).addTo(map).bindPopup('Start');
+            destMarker = L.marker([coords[coords.length-1][0], coords[coords.length-1][1]]).addTo(map).bindPopup('Destination');
+
+            map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+
+            // Show charging stations
+            if (chargingStations && chargingStations.length > 0) {
+                chargingStations.slice(0, 5).forEach(s => {
+                    const icon = L.divIcon({
+                        html: '<div style="font-size:24px">⚡</div>',
+                        iconSize: [24, 24], iconAnchor: [12, 12]
+                    });
+                    const m = L.marker([s.lat, s.lng], { icon }).addTo(map);
+                    m.bindPopup(`<b>${s.name || 'EV Charging Station'}</b><br>${s.address || ''}<br>${s.distance} km away`);
+                    chargingMarkers.push(m);
+                });
+            }
+
+            // Update stats
+            const distance = route.distance_km || 0;
+            const time = route.time_min || 0;
+            const energy = route.energy_kwh || 0;
+            const speed = route.avg_speed_kph || 0;
+            const batteryCapacity = parseFloat(document.getElementById('batteryCapacity').value) || 60;
+            const batteryRemaining = route.battery_remaining_kwh || (currentCharge - energy);
+            const batteryPercent = route.battery_remaining_percent || Math.max(0, (batteryRemaining / batteryCapacity) * 100);
+
+            document.getElementById('distValue').textContent = distance.toFixed(1) + ' km';
+            document.getElementById('timeValue').textContent = time.toFixed(0) + ' min';
+            document.getElementById('energyValue').textContent = energy.toFixed(1) + ' kWh';
+            document.getElementById('speedValue').textContent = speed.toFixed(0) + ' km/h';
+            document.getElementById('batteryPercent').textContent = batteryPercent.toFixed(1) + '%';
+            
+            const batteryFill = document.getElementById('batteryFill');
+            batteryFill.style.width = batteryPercent + '%';
+            
+            if (batteryPercent < 20) {
+                batteryFill.style.background = 'var(--danger)';
+                document.getElementById('chargingAlert').classList.add('show');
+                document.getElementById('chargingText').textContent = chargingStations.length > 0 
+                    ? `Station ${(chargingStations[0].distance || 0).toFixed(1)} km away`
+                    : 'Find charging station';
+            } else {
+                batteryFill.style.background = batteryPercent < 50 ? 'var(--warning)' : 'var(--primary)';
+                document.getElementById('chargingAlert').classList.remove('show');
+            }
+
+            document.getElementById('resultsCard').style.display = 'block';
+            document.getElementById('googleBtn').style.display = 'flex';
+        }
+
+        function openInGoogleMaps() {
+            if (!currentRoute) return;
+            const [slat, slng] = currentRoute.start;
+            const [dlat, dlng] = currentRoute.dest;
+            const url = `https://www.google.com/maps/dir/${slat},${slng}/${dlat},${dlng}`;
+            window.open(url, '_blank');
+        }
+
+        // ==================== UI HELPERS ====================
+        function showError(msg) {
+            const el = document.getElementById('errorMsg');
+            el.textContent = msg;
+            el.classList.add('show');
+            setTimeout(() => el.classList.remove('show'), 5000);
+            console.error('[Error]', msg);
+        }
+
+        function showLoading(text) {
+            document.getElementById('loadingText').textContent = text;
+            document.getElementById('loading').classList.add('show');
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').classList.remove('show');
+        }
+
+        // Map click handler
+        let clickCount = 0;
+        document.addEventListener('DOMContentLoaded', () => {
+            init();
+            
+            map.on('click', (e) => {
+                const { lat, lng } = e.latlng;
+                clickCount++;
+                
+                if (clickCount % 2 === 1) {
+                    document.getElementById('startInput').value = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+                    if (startMarker) map.removeLayer(startMarker);
+                    startMarker = L.marker([lat, lng]).addTo(map).bindPopup('Start');
+                } else {
+                    document.getElementById('destInput').value = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+                    if (destMarker) map.removeLayer(destMarker);
+                    destMarker = L.marker([lat, lng]).addTo(map).bindPopup('Destination');
+                    calculateRoute();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
